@@ -1,0 +1,42 @@
+`timescale 1ns / 1ps
+
+module key_schedule (
+    input  wire        clk,
+    input  wire        rst_n,
+    input  wire        load_key,
+    input  wire        update_key,
+    input  wire [4:0]  round_counter,
+    input  wire [79:0] key_input,
+    output wire [63:0] round_key
+);
+
+    reg [79:0] key_reg;
+    wire [3:0] sbox_out;
+
+    // A subchave de rodada sempre expõe os 64 bits mais significativos
+    assign round_key = key_reg[79:16];
+
+    // Instanciação da S-Box para a atualização dos 4 bits mais significativos
+    sbox u_sbox_key (
+        .in_nibble (key_reg[79:76]),
+        .out_nibble(sbox_out)
+    );
+
+    // Registrador e Lógica de Atualização da Chave
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            key_reg <= 80'b0;
+        end
+        else if (load_key) begin
+            key_reg <= key_input;
+        end
+        else if (update_key) begin
+            // 1. Rotação cíclica de 61 bits para a esquerda (equivalente a 19 bits para a direita)
+            // 2. Substituição não linear nos bits [79:76] via S-Box
+            // 3. Operação XOR entre o contador de rodadas e os bits [19:15]
+            key_reg <= {sbox_out, key_reg[75:20], (key_reg[19:15] ^ round_counter), key_reg[14:0]} << 61 | 
+                       {sbox_out, key_reg[75:20], (key_reg[19:15] ^ round_counter), key_reg[14:0]} >> 19;
+        end
+    end
+
+endmodule
